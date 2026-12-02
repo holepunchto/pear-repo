@@ -1,0 +1,8 @@
+{
+  "name": "beta",
+  "version": "2.0.0",
+  "id": "2.0.0",
+  "dependencies": {
+    "shared": "git+file://pear/btqgst8y8h1muuj9aqgtubgzgpsucefduouahtby56kizojnuaro/shared"
+  }
+}

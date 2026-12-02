@@ -1,0 +1,8 @@
+{
+  "name": "beta",
+  "version": "1.0.0",
+  "id": "1.0.0",
+  "dependencies": {
+    "alpha": "git+file://pear/btqgst8y8h1muuj9aqgtubgzgpsucefduouahtby56kizojnuaro/alpha"
+  }
+}
