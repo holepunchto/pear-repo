@@ -1,0 +1,7 @@
+{
+  "name": "update",
+  "version": "1.0.0",
+  "bin": {
+    "update": "cli.js"
+  }
+}

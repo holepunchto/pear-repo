@@ -1,0 +1,106 @@
+{
+  "name": "pear-repo",
+  "version": "0.0.0",
+  "description": "Resolve, build and install a project from a git+pear:// repository",
+  "private": true,
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "format": "prettier . --write",
+    "test": "npm run test:bare && npm run test:node",
+    "test:bare": "brittle-bare test/index.js",
+    "test:node": "brittle-node test/index.js",
+    "test:e2e": "brittle-bare test/e2e.js && brittle-node test/e2e.js",
+    "test:cover": "brittle-bare -c test/index.js test/e2e.js",
+    "lint": "prettier . --check && lunte"
+  },
+  "dependencies": {
+    "bare-crypto": "^1.16.1",
+    "bare-fs": "^4.8.4",
+    "bare-os": "^3.9.3",
+    "bare-path": "^3.1.2",
+    "bare-process": "^4.4.1",
+    "bare-semver": "^1.1.0",
+    "bare-subprocess": "^6.2.2",
+    "bare-tty": "^5.2.2",
+    "bare-which": "^2.0.1",
+    "corestore": "^7.16.1",
+    "debounceify": "^1.1.0",
+    "fs-native-extensions": "^1.5.0",
+    "gip-remote": "^2.4.0",
+    "hypercore-crypto": "^3.7.0",
+    "hyperdrive": "^13.3.4",
+    "hyperswarm": "^4.17.2",
+    "localdrive": "^2.2.1",
+    "msix-manager": "^0.2.4",
+    "pear-build": "^1.3.2",
+    "pear-errors": "^1.0.2",
+    "pear-install": "^2.0.0",
+    "pear-link": "^5.0.1",
+    "pear-opstream": "^1.2.0",
+    "ready-resource": "^1.2.0",
+    "which-runtime": "^1.4.0",
+    "z32": "^1.1.0"
+  },
+  "devDependencies": {
+    "bare-runtime": "^1.38.0",
+    "brittle": "^4.5.0",
+    "gip-transport": "^3.2.1",
+    "hyperdht": "^6.37.0",
+    "lunte": "^1.8.6",
+    "prettier": "^3.9.10",
+    "prettier-config-holepunch": "^2.0.0",
+    "test-tmp": "^1.4.0"
+  },
+  "imports": {
+    "child_process": {
+      "bare": "bare-subprocess",
+      "default": "child_process"
+    },
+    "crypto": {
+      "bare": "bare-crypto",
+      "default": "crypto"
+    },
+    "fs": {
+      "bare": "bare-fs",
+      "default": "fs"
+    },
+    "fs/promises": {
+      "bare": "bare-fs/promises",
+      "default": "fs/promises"
+    },
+    "os": {
+      "bare": "bare-os",
+      "default": "os"
+    },
+    "path": {
+      "bare": "bare-path",
+      "default": "path"
+    },
+    "process": {
+      "bare": "bare-process",
+      "default": "process"
+    },
+    "tty": {
+      "bare": "bare-tty",
+      "default": "tty"
+    }
+  },
+  "files": [
+    "package.json",
+    "index.js",
+    "lib"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/holepunchto/pear-repo.git"
+  },
+  "author": "Holepunch Inc",
+  "license": "Apache-2.0",
+  "bugs": {
+    "url": "https://github.com/holepunchto/pear-repo/issues"
+  }
+}
