@@ -1,14 +1,39 @@
-// The make step of a project pear-repo clones and builds: one executable per
-// host, named after the package, which prints the version it was built from.
 const fs = require('fs')
 const path = require('path')
+const build = require('bare-build')
 
-const { version } = require('./package.json')
+const { name, version } = require('./package.json')
 
 const host = process.platform + '-' + process.arch
-const dir = path.join(__dirname, 'out', 'make', host)
+const out = path.join(__dirname, 'out', 'make', host)
+const staging = path.join(__dirname, 'out', 'build', host)
 
-fs.mkdirSync(dir, { recursive: true })
-fs.writeFileSync(path.join(dir, 'update'), `#!/bin/sh\necho "update ${version}"\n`, { mode: 0o755 })
+async function main() {
+  fs.rmSync(staging, { recursive: true, force: true })
+  fs.mkdirSync(out, { recursive: true })
 
-process.stdout.write(`built update ${version} for ${host}\n`)
+  for await (const resource of build(path.join(__dirname, 'cli.js'), {
+    base: __dirname,
+    hosts: [host],
+    identifier: `to.pear.repo.test.${name}`,
+    version,
+    format: 'executable',
+    out: staging
+  })) {
+    if (resource.type === 'file') continue
+
+    const dest = path.join(out, path.basename(resource.path))
+
+    fs.rmSync(dest, { recursive: true, force: true })
+    fs.renameSync(resource.path, dest)
+
+    process.stdout.write(`built ${resource.type} ${path.basename(dest)} for ${host}\n`)
+  }
+
+  fs.rmSync(staging, { recursive: true, force: true })
+}
+
+main().catch((err) => {
+  process.stderr.write(err.stack + '\n')
+  process.exit(1)
+})

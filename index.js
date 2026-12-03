@@ -997,23 +997,6 @@ module.exports = class Repo extends ReadyResource {
         if (checkout !== null) push('selected', { link: source, ref: checkout, id: chosen.id })
       } catch (err) {
         if (asked.semver !== null || asked.ref !== null) throw err
-
-        if (asked.pin === null) {
-          let found = await this.versions.gip(link)
-
-          try {
-            if (found !== null && parseLink(found).pin === null) found = null
-          } catch {
-            found = null // gip answered with something that is not a link
-          }
-
-          if (found === null) {
-            push('unpinned', { link })
-          } else {
-            push('resolved', { link, verlink: found })
-            link = found
-          }
-        }
       }
 
       const work = path.join(this.dir, 'clone')

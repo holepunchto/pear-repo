@@ -10,10 +10,9 @@
   "scripts": {
     "format": "prettier . --write",
     "test": "npm run test:bare && npm run test:node",
-    "test:bare": "brittle-bare test/index.js",
-    "test:node": "brittle-node test/index.js",
-    "test:e2e": "brittle-bare test/e2e.js && brittle-node test/e2e.js",
-    "test:cover": "brittle-bare -c test/index.js test/e2e.js",
+    "test:bare": "brittle-bare test/index.test.js",
+    "test:node": "brittle-node test/index.test.js",
+    "test:cover": "brittle-bare -c test/index.test.js",
     "lint": "prettier . --check && lunte"
   },
   "dependencies": {
@@ -45,6 +44,7 @@
     "z32": "^1.1.0"
   },
   "devDependencies": {
+    "bare-build": "^2.0.0",
     "bare-runtime": "^1.38.0",
     "brittle": "^4.5.0",
     "gip-transport": "^3.2.1",
