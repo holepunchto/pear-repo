@@ -136,8 +136,6 @@ A link clones first. Then `resolve` — which a path runs too, where its tree is
 installed — followed by `make` and `release`, so their objects come through as well:
 
 - `{ tag: 'selected', data: { link, ref, id } }` — the link resolved to a tag or ref
-- `{ tag: 'resolved', data: { link, verlink } }` — gip pinned an unversioned link to `<fork>.<length>`
-- `{ tag: 'unpinned', data: { link } }` — gip could not, so the clone is whatever is being served
 - `{ tag: 'cloning', data: { link, ref, dir } }` + `{ tag: 'output', data }` — git clone, and its output
 - …everything [`resolve`](#stream-pear-opstream--reporesolveopts--) emits
 - `{ tag: 'compiling', data: { dir, host } }` — the build is starting

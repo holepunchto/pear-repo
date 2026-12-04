@@ -1,13 +1,12 @@
 name: Integrate
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
 jobs:
   lint:
     runs-on: ubuntu-latest
     name: Lint
+    steps:
       - uses: holepunchto/actions/node-base@v1
         with:
           allow-git: all
@@ -28,7 +27,7 @@ jobs:
             host: darwin-x64
           - os: windows-latest
             host: win32-x64
-          - os: windows-11-arm
+          - os: windows-11-iarm
             host: win32-arm64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
