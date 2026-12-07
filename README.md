@@ -79,7 +79,7 @@ await updater.close()
 - `opts.invocation` – (optional) Base command for error message user hints (e.g. `pear make`)
 - `opts.hosts` – (optional) What the project supports. Absent refuses none.
 - `opts.out` – (optional) Where output and a release go, relative to `root`. Defaults to `out`.
-- `opts.release` – (optional) `{ target, prepare, config }`.
+- `opts.release` – (optional) `{ to, prepare, config }`.
 - `opts.label` – (optional) output label
 - `opts.dir` – (optional) Where pear-repo keeps state. Default: `<pear>/gc/<token>/pear-repo`.
 - `opts.storage` – (optional) The gip store a `git+pear://` link is read and cloned through. Defaults to `~/.gip`, the one gip itself uses.
@@ -112,7 +112,7 @@ pear-build over the per-host directories, or the declared command.
 
 - `opts.paths` – (optional) Directories to collect, each named after its host. Default: `<out>/make/<host>`.
 - `opts.hosts` – (optional) Hosts to collect from `<out>/make`. Defaults to this host.
-- `opts.to` – (optional) Where the deployment folder goes, instead of `release.target`. An error when the `release` step is a declared command, which writes where it writes.
+- `opts.to` – (optional) Where the deployment folder goes, instead of `release.to`. An error when the `release` step is a declared command, which writes where it writes.
 
 - `{ tag: 'approve', data }` — consent for each command about to be spawned, with `opts.confirm` on
 - `{ tag: 'preparing', data }` + `{ tag: 'output', data }` — `release.prepare` spawned, and its output
