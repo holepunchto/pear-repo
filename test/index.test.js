@@ -215,6 +215,11 @@ test('tools - describe(), remedy() and advice() build the install hint', (t) => 
 test('hosts - assertHost() rejects a host it does not know', (t) => {
   t.is(Repo.assertHost('linux-x64'), 'linux-x64')
   t.exception(() => Repo.assertHost('plan9-amd64'), /Unsupported host/)
+  t.is(
+    Repo.assertHost('android-x64'),
+    'android-x64',
+    'a host bare-build builds for is a host, whatever pear-build can collect'
+  )
   t.ok(/^[a-z0-9]+-[a-z0-9]+$/.test(Repo.current()), `this host is ${Repo.current()}`)
 })
 
