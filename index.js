@@ -388,7 +388,7 @@ module.exports = class Repo extends ReadyResource {
 
     this._prepare = release.prepare || null
     this._passConfig = release.config || null
-    this._target = release.target || null
+    this._to = release.to || null
 
     this.ready().catch(noop)
   }
@@ -882,6 +882,25 @@ module.exports = class Repo extends ReadyResource {
     return path.join(path.resolve(root, this._out), 'make')
   }
 
+  _built(root) {
+    const dir = this._makeDir(root)
+    const entries = fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }) : []
+    const found = entries
+      .filter((entry) => entry.isDirectory() && HOSTS[entry.name] !== undefined)
+      .map((entry) => entry.name)
+      .filter((host) => this._hosts === null || this._hosts.includes(host))
+      .sort()
+
+    if (found.length === 0) {
+      const hint =
+        this._invocation === null ? '' : `\nrun: ${this._invocation} --host <host>, then release`
+
+      throw ERR_NOT_FOUND(`Nothing to release: ${dir} holds no built host${hint}`, { dir })
+    }
+
+    return found
+  }
+
   async _release(root, opts, push) {
     const { paths, hosts, to } = opts
     const step = this._lifecycle.release
@@ -895,7 +914,8 @@ module.exports = class Repo extends ReadyResource {
     }
 
     const release = path.join(path.resolve(root, this._out), 'release')
-    const target = to ? path.resolve(to) : root === this.root ? this._target || release : release
+    const configured = root === this.root && this._to !== null ? path.resolve(root, this._to) : null
+    const target = to ? path.resolve(to) : configured || release
 
     const collected = await this._step('release', root, opts, push, async () => {
       const sources =
@@ -904,7 +924,7 @@ module.exports = class Repo extends ReadyResource {
               const resolved = path.resolve(dir)
               return { host: assertHost(path.basename(resolved)), dir: resolved, named: true }
             })
-          : (hosts && hosts.length > 0 ? hosts : [current()])
+          : (hosts && hosts.length > 0 ? hosts : this._built(root))
               .map((host) => this._supported(host))
               .map((host) => ({
                 host,
@@ -971,6 +991,11 @@ module.exports = class Repo extends ReadyResource {
   async _make(source, opts, push) {
     const to = opts.install === true ? null : opts.install || null
     const placing = to !== null || opts.install === true
+    const releasing = {
+      ...opts,
+      to: undefined,
+      hosts: opts.hosts && opts.hosts.length > 0 ? opts.hosts : [current()]
+    }
 
     if (isLink(source)) {
       if (placing === false) {
@@ -1027,7 +1052,7 @@ module.exports = class Repo extends ReadyResource {
 
       await this._step('make', dir, opts, push)
 
-      const released = await this._release(dir, { ...opts, to: undefined }, push)
+      const released = await this._release(dir, releasing, push)
 
       await this._place(released.target, to, push)
 
@@ -1089,7 +1114,7 @@ module.exports = class Repo extends ReadyResource {
       return { dir, made }
     }
 
-    const released = await this._release(dir, { ...opts, to: undefined }, push)
+    const released = await this._release(dir, releasing, push)
 
     await this._place(released.target, to, push)
 

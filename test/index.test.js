@@ -549,8 +549,21 @@ test('release - errors when there is nothing built, or nowhere to put it', async
   const none = await helper.ops(new Repo(await helper.project(t)).release())
 
   t.ok(
-    helper.first(none, 'error').message.includes('Nothing to release for'),
-    'a host nobody named is the host it runs on, and that has nothing to release either'
+    helper.first(none, 'error').message.includes('holds no built host'),
+    'a release nobody gave hosts to collects what is built, and a project with nothing built says so'
+  )
+
+  const second = path.join(config.root, 'out', 'make', 'darwin-x64')
+
+  fs.mkdirSync(second, { recursive: true })
+  fs.writeFileSync(path.join(second, 'two'), 'x')
+
+  const every = await helper.ops(new Repo(config).release())
+
+  t.alike(
+    helper.first(every, 'releasing').apps.map((app) => app.host),
+    ['darwin-x64', 'linux-x64'],
+    'and a release nobody gave hosts to collects every host that is built, not just this one'
   )
 
   const empty = path.join(config.root, 'out', 'make', 'linux-arm64')
@@ -1168,7 +1181,7 @@ test('errors - every code thrown is a pear error code, and carries its facts', (
     }
   }
 
-  t.is(sites.length, 33, 'every throw in the package is accounted for')
+  t.is(sites.length, 34, 'every throw in the package is accounted for')
   t.ok(thrown.size > 0, `${thrown.size} codes are thrown`)
   t.alike(
     [...thrown].filter((code) => Repo.Error.known().includes(code) === false),
@@ -2038,7 +2051,7 @@ test('release - prepare runs first, the config travels, and the target is the on
   const host = Repo.current()
   const config = await helper.project(
     t,
-    { release: { prepare: 'node record.js', config: 'pear.json', target } },
+    { release: { prepare: 'node record.js', config: 'pear.json', to: target } },
     {
       'record.js': `require('fs').writeFileSync('prepared.txt', 'ran')`,
       'pear.json': JSON.stringify({ name: 'fixture', type: 'desktop' })
@@ -2063,11 +2076,7 @@ test('release - prepare runs first, the config travels, and the target is the on
     'before anything is mirrored'
   )
   t.is(fs.readFileSync(path.join(config.root, 'prepared.txt'), 'utf8'), 'ran', 'and it ran')
-  t.is(
-    helper.first(released, 'released').target,
-    target,
-    'the folder goes where release.target says'
-  )
+  t.is(helper.first(released, 'released').target, target, 'the folder goes where release.to says')
   t.alike(
     JSON.parse(fs.readFileSync(path.join(target, 'pear.json'), 'utf8')),
     { name: 'fixture', type: 'desktop' },
