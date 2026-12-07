@@ -1007,19 +1007,19 @@ module.exports = class Repo extends ReadyResource {
 
       push('cloning', { link, ref: checkout, dir })
 
-      await run(
-        need('git', 'an install from source clones the repository'),
-        [
-          'clone',
-          ...(checkout ? ['--branch', checkout] : []),
-          Versions.stored(link, this._storage),
-          dir
-        ],
-        {
+      const git = need('git', 'an install from source clones the repository')
+
+      await run(git, ['clone', Versions.stored(link, this._storage), dir], {
+        inherit: this._inherit,
+        onOutput: (chunk) => push('output', { command: 'git clone', chunk })
+      })
+
+      if (checkout !== null) {
+        await run(git, ['-C', dir, 'checkout', checkout], {
           inherit: this._inherit,
-          onOutput: (chunk) => push('output', { command: 'git clone', chunk })
-        }
-      )
+          onOutput: (chunk) => push('output', { command: 'git checkout', chunk })
+        })
+      }
 
       await this._resolve(dir, opts, push)
 
