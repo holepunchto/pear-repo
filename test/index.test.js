@@ -2572,3 +2572,86 @@ test(
     )
   }
 )
+
+test(
+  'clone - a link at a commit id is cloned and built at that commit',
+  { timeout: TIMEOUT },
+  async (t) => {
+    const served = await helper.repository(t, { fixture: FIXTURE, version: '2.0.0', tags: [] })
+    const read = spawnSync('git', ['-C', served.work, 'rev-parse', 'HEAD'], { encoding: 'utf8' })
+    const sha = read.stdout.toString().trim()
+    const short = sha.slice(0, 7)
+
+    const installing = await helper.repo(t, { bootstrap: served.bootstrap })
+    const to = await tmp(t)
+
+    const placed = await helper.ops(installing.install(`${served.link}#${short}`, { to }), {
+      approve: true
+    })
+    const failed = helper.first(placed, 'error')
+
+    t.absent(helper.tags(placed).includes('error'), failed === null ? '' : failed.message)
+    t.is(helper.first(placed, 'selected').ref, short, 'a commit id is the ref git is given')
+    t.is(helper.first(placed, 'selected').id, short, 'and an abbreviation is known by itself')
+    t.is(helper.first(placed, 'cloning').ref, short, 'which is what the clone is checked out at')
+
+    const whole = await helper.ops(installing.install(`${served.link}#${sha}`, { to }), {
+      approve: true
+    })
+
+    t.is(
+      helper.first(whole, 'selected').id,
+      sha.slice(0, 12),
+      'where a commit in full is known by twelve of its characters'
+    )
+
+    const exe = path.join(to, helper.binary('update'))
+
+    t.ok(fs.existsSync(exe), 'a commit clones, builds and places as a tag does')
+
+    const ran = spawnSync(exe, [], { encoding: 'utf8', shell: process.platform === 'win32' })
+
+    t.is(ran.status, 0, 'and it runs')
+    t.is(ran.stdout.toString().trim(), 'update 2.0.0', 'as the build of that commit')
+  }
+)
+
+test(
+  'clone - a ref is read as a name before it is read as a commit id',
+  { timeout: TIMEOUT },
+  async (t) => {
+    const served = await helper.repository(t, {
+      fixture: FIXTURE,
+      version: '2.0.0',
+      tags: [],
+      branches: ['deadbeef']
+    })
+
+    const read = spawnSync('git', ['-C', served.work, 'rev-parse', 'HEAD'], { encoding: 'utf8' })
+    const sha = read.stdout.toString().trim()
+
+    const installing = await helper.repo(t, { bootstrap: served.bootstrap })
+    const to = await tmp(t)
+
+    const named = await helper.ops(installing.install(`${served.link}#deadbeef`, { to }), {
+      approve: true
+    })
+    const failed = helper.first(named, 'error')
+
+    t.absent(helper.tags(named).includes('error'), failed === null ? '' : failed.message)
+    t.is(
+      helper.first(named, 'selected').id,
+      `deadbeef-${sha.slice(0, 12)}`,
+      'a branch spelled like a commit id is the branch, and known by both'
+    )
+
+    const missing = await helper.ops(installing.install(`${served.link}#nope`, { to }), {
+      approve: true
+    })
+
+    t.ok(
+      helper.first(missing, 'error').message.includes('no branch, tag or commit named nope'),
+      'while a ref that is neither is refused as all three'
+    )
+  }
+)

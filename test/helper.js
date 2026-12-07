@@ -247,7 +247,7 @@ function git(args, cwd) {
 // A git repository of the fixture at a version, tagged, pushed into a gip
 // remote, and left seeded on the testnet for the rest of the test to read.
 async function repository(t, opts = {}) {
-  const { fixture, version = '2.0.0', tags: wanted = ['v' + version] } = opts
+  const { fixture, version = '2.0.0', tags: wanted = ['v' + version], branches = [] } = opts
 
   const testnet = await createTestnet(3, t.teardown)
   const bootstrap = testnet.bootstrap.map((node) => `${node.host}:${node.port}`)
@@ -277,6 +277,7 @@ async function repository(t, opts = {}) {
   await git(['commit', '-qm', version], work)
 
   for (const tag of wanted) await git(['tag', tag], work)
+  for (const branch of branches) await git(['branch', branch], work)
 
   // The writer holds the store, so it is closed before the helper opens it.
   const writer = new GipLocalDB({ dir: store, bootstrap: testnet.bootstrap })
