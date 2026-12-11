@@ -1179,7 +1179,6 @@ module.exports = class Repo extends ReadyResource {
 
     if (isDrive(source)) {
       const link = parseLink(source)
-      const pear = need('pear', 'an app at a pear:// link is installed with it')
       const args = [
         'install',
         link.address,
@@ -1192,7 +1191,7 @@ module.exports = class Repo extends ReadyResource {
 
       push('script', { command, step: 'install', host: null, asked })
 
-      await run(pear, args, {
+      await run(need('pear', 'an app at a pear:// link is installed with it'), args, {
         inherit: this._inherit,
         onOutput: (chunk) => push('output', { command, chunk })
       })

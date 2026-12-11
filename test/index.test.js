@@ -1629,19 +1629,14 @@ test('drive - install() places an app from a pear:// link', { timeout: 180000 },
   t.ok(helper.tags(placed).includes('installing'), 'the link is installed as an app')
 
   const spawned = helper.first(placed, 'script')
+  const dht = bootstrap.map(({ host, port }) => `${host}:${port}`).join(',')
 
-  if (spawned === null) {
-    t.ok(
-      helper.first(placed, 'error').message.includes('pear is not on PATH'),
-      'pear owns installing an app from a link, so without it there is nothing to spawn'
-    )
-  } else {
-    t.is(spawned.step, 'install', 'by spawning the install')
-    t.ok(
-      spawned.command.startsWith(`pear install pear://${key} --to ${to} --dht-bootstrap `),
-      `pear owns installing an app from a link: ${spawned.command}`
-    )
-  }
+  t.is(spawned.step, 'install', 'by spawning the install')
+  t.is(
+    spawned.command,
+    `pear install pear://${key} --to ${to} --dht-bootstrap ${dht}`,
+    'pear is handed the link, the destination and the network to read it on'
+  )
 
   await repo.close()
 })
@@ -2102,20 +2097,13 @@ test(
 
     const placed = await helper.ops(repo.install(remedy[1], { to }))
     const spawned = helper.first(placed, 'script')
-
-    if (spawned === null) {
-      t.ok(
-        helper.first(placed, 'error').message.includes('pear is not on PATH'),
-        'the remedy is a pear install, so without pear there is nothing to spawn'
-      )
-
-      return
-    }
+    const dht = bootstrap.map(({ host, port }) => `${host}:${port}`).join(',')
 
     t.is(spawned.step, 'install', 'the remedy command is the spawn')
-    t.ok(
-      spawned.command.startsWith(`pear install ${remedy[1]}`),
-      `pear installs it, so the remedy is handed over as it stands: ${spawned.command}`
+    t.is(
+      spawned.command,
+      `pear install ${remedy[1]} --to ${to} --dht-bootstrap ${dht}`,
+      'the remedy is handed to pear as it stands, with the destination and the network'
     )
   }
 )
