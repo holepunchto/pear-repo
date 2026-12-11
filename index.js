@@ -6,7 +6,6 @@ const ReadyResource = require('ready-resource')
 const Corestore = require('corestore')
 const Hyperswarm = require('hyperswarm')
 const Hyperdrive = require('hyperdrive')
-const hypercoreCrypto = require('hypercore-crypto')
 const { Remote } = require('gip-remote')
 const plink = require('pear-link')
 const pearBuild = require('pear-build')
@@ -14,7 +13,6 @@ const Opstream = require('pear-opstream')
 const z32 = require('z32')
 const crypto = require('crypto')
 const Versions = require('./lib/versions.js')
-const PearInstall = require('pear-install')
 const Updater = require('./lib/updater.js')
 const Place = require('./lib/place.js')
 const errors = require('./lib/errors.js')
@@ -78,6 +76,12 @@ function commanded(name, value, label) {
       'A function belongs on a step — resolve, make or release.',
     { field: where, step: name, type: typeof value }
   )
+}
+
+function nodes(bootstrap) {
+  if (typeof bootstrap === 'string') return bootstrap
+
+  return bootstrap.map(({ host, port }) => `${host}:${port}`).join(',')
 }
 
 function isDrive(source) {
@@ -383,6 +387,7 @@ module.exports = class Repo extends ReadyResource {
     this._toolLabel = opts.label ? `${opts.label}.${LABEL}` : LABEL
     this._drives = null
     this._remotes = null
+    this._resolver = typeof opts.resolve === 'function' ? opts.resolve : null
 
     const release = opts.release || {}
 
@@ -444,6 +449,12 @@ module.exports = class Repo extends ReadyResource {
     return this._stream((push) => this._install(source, opts, push))
   }
 
+  step(command, what, opts = {}) {
+    const { root = this.root, host = null, env = {}, asked = null } = opts
+
+    return this._stream((push) => this._handed(command, what, root, push, env, host, asked))
+  }
+
   _stream(op) {
     const waiting = new Set()
 
@@ -489,6 +500,20 @@ module.exports = class Repo extends ReadyResource {
     }
   }
 
+  async _resolved(parsed, name, link) {
+    if (this._resolver === null) return link
+
+    const found = await this._resolver({ key: parsed.key, name })
+    if (!found || !found.key) return link
+
+    const to = { name, key: found.key }
+    if (Number.isInteger(found.length)) {
+      to.length = found.length
+      to.fork = Number.isInteger(found.fork) ? found.fork : 0
+    }
+    return to
+  }
+
   async remote(link) {
     if (this._remotes === null) this._remotes = new Map()
 
@@ -498,13 +523,14 @@ module.exports = class Repo extends ReadyResource {
 
     await this._peers()
 
-    const name = parseLink(link).pathname.split('/')[1] || null
+    const parsed = parseLink(link)
+    const name = parsed.pathname.split('/')[1] || null
 
     if (name === null) {
       throw ERR_INVALID_LINK(`Could not read a repository name from ${link}`, { link })
     }
 
-    const remote = new Remote(this.store.namespace(name), link)
+    const remote = new Remote(this.store.namespace(name), await this._resolved(parsed, name, link))
 
     this._remotes.set(link, remote)
 
@@ -628,7 +654,13 @@ module.exports = class Repo extends ReadyResource {
 
     await this._audit(push)
 
-    return this._step('resolve', root, opts, push, () => this._tree(root, opts, push))
+    const resolved = await this._step('resolve', root, opts, push, () =>
+      this._tree(root, opts, push)
+    )
+
+    push('met', { tools: Object.keys(this._toolchain).length })
+
+    return resolved
   }
 
   async _audit(push) {
@@ -759,6 +791,8 @@ module.exports = class Repo extends ReadyResource {
   async _approve(what, command, cwd, push) {
     if (this.confirm === false) return false
 
+    if (this._itself(command)) return false
+
     if (this._ask !== null) {
       if (this._ask({ what, command, cwd }) === true) return false
 
@@ -778,8 +812,12 @@ module.exports = class Repo extends ReadyResource {
     })
   }
 
-  async _handed(command, what, root, push, extra = {}, host = null) {
-    const asked = await this._approve(what, command, root, push)
+  _itself(command) {
+    return this._invocation !== null && command.startsWith(this._invocation)
+  }
+
+  async _handed(command, what, root, push, extra = {}, host = null, approved = null) {
+    const asked = approved === null ? await this._approve(what, command, root, push) : approved
 
     push(what === 'prepare' ? 'preparing' : 'script', { command, step: what, host, asked })
 
@@ -1141,34 +1179,22 @@ module.exports = class Repo extends ReadyResource {
 
     if (isDrive(source)) {
       const link = parseLink(source)
+      const args = [
+        'install',
+        link.address,
+        ...(to ? ['--to', to] : []),
+        ...(this.bootstrap ? ['--dht-bootstrap', nodes(this.bootstrap)] : [])
+      ]
 
-      await this._peers()
-      await this._undrive(link.key)
+      const command = `pear ${args.join(' ')}`
+      const asked = await this._approve('install', command, this.root, push)
 
-      const discovery = this.swarm.join(hypercoreCrypto.discoveryKey(link.key), {
-        server: false,
-        client: true
+      push('script', { command, step: 'install', host: null, asked })
+
+      await run(need('pear', 'an app at a pear:// link is installed with it'), args, {
+        inherit: this._inherit,
+        onOutput: (chunk) => push('output', { command, chunk })
       })
-
-      const placing = new PearInstall({
-        link: link.address,
-        to: to || undefined,
-        timeout: DRIVE,
-        corestore: this.store,
-        swarm: this.swarm
-      })
-
-      placing.on('app', (data) => push('app', data))
-      placing.on('path', (data) => push('path', data))
-      placing.on('final', (data) => push('placed', data))
-
-      try {
-        await discovery.flushed()
-        await placing.ready()
-      } finally {
-        await placing.close()
-        await discovery.destroy()
-      }
     } else {
       await install.folder(path.resolve(source), host)
     }
