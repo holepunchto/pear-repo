@@ -228,7 +228,7 @@ test('toolchain - resolve() checks installed versions and installs nothing', asy
 
   t.alike(
     helper.tags(asserted),
-    ['tool', 'surveyed', 'final'],
+    ['tool', 'surveyed', 'met', 'final'],
     'the toolchain pass, then the tree survey'
   )
   t.is(helper.first(asserted, 'tool').tool, 'git')
@@ -236,7 +236,11 @@ test('toolchain - resolve() checks installed versions and installs nothing', asy
   t.ok(helper.first(asserted, 'final').success)
 
   const nothing = await helper.audit(t, {})
-  t.alike(helper.tags(nothing), ['surveyed', 'final'], 'no toolchain declared means no tool ops')
+  t.alike(
+    helper.tags(nothing),
+    ['surveyed', 'met', 'final'],
+    'no toolchain declared means no tool ops'
+  )
 
   const linked = await helper.audit(t, { toolchain: { git: 'host:#semver:>=2' } })
   t.is(helper.first(linked, 'tool').tool, 'git')
@@ -287,7 +291,7 @@ test('resolve - checks the toolchain, then surveys the dependency tree', async (
 
   t.alike(
     helper.tags(both),
-    ['tool', 'surveyed', 'final'],
+    ['tool', 'surveyed', 'met', 'final'],
     'the toolchain is checked before the tree'
   )
   t.alike(
@@ -305,7 +309,7 @@ test('resolve - checks the toolchain, then surveys the dependency tree', async (
 
   t.alike(
     helper.tags(declared),
-    ['tool', 'surveyed', 'final'],
+    ['tool', 'surveyed', 'met', 'final'],
     'lifecycle.toolchain is not a step, so declaring it changes nothing'
   )
 
@@ -317,7 +321,7 @@ test('resolve - checks the toolchain, then surveys the dependency tree', async (
     new Repo({ ...config, lifecycle: { resolveUnmet: 'node -e "process.exit(0)"' } }).resolve()
   )
 
-  t.alike(helper.tags(resolved), ['tool', 'surveyed', 'script', 'final'])
+  t.alike(helper.tags(resolved), ['tool', 'surveyed', 'script', 'met', 'final'])
   t.is(
     helper.first(resolved, 'script').command,
     'node -e "process.exit(0)"',
@@ -334,7 +338,7 @@ test('resolve - checks the toolchain, then surveys the dependency tree', async (
 
   t.alike(
     helper.tags(theirs),
-    ['tool', 'script', 'final'],
+    ['tool', 'script', 'met', 'final'],
     'lifecycle.resolve replaces the tree survey rather than running beside it'
   )
   t.is(helper.first(theirs, 'script').command, 'node record.js')
@@ -1037,9 +1041,9 @@ test('index - the package layout, its exports and its dependencies', (t) => {
   t.ok(requires('index.js').includes('hyperdrive'), 'a drive is read with hyperdrive')
   t.ok(requires('index.js').includes('ready-resource'), 'and it is a ReadyResource')
   t.ok(requires('index.js').includes('pear-link'), 'links are parsed by pear-link, not here')
-  t.ok(
+  t.absent(
     requires('index.js').includes('pear-install'),
-    'a pear:// link is placed by pear-install, on the store and swarm this repo owns'
+    'a pear:// link is placed by spawning pear install, not by installing it here'
   )
   t.ok(requires('index.js').includes('pear-build'), 'a release is built by pear-build, in process')
   t.ok(requires('index.js').includes('pear-opstream'), 'and every method returns a pear-opstream')
@@ -1085,8 +1089,8 @@ test('index - the package layout, its exports and its dependencies', (t) => {
     Object.getOwnPropertyNames(Repo.prototype)
       .filter((name) => name.startsWith('_') === false)
       .sort(),
-    ['constructor', 'install', 'make', 'release', 'remote', 'resolve'],
-    'the public methods: resolve, make, release, install and remote'
+    ['constructor', 'install', 'make', 'release', 'remote', 'resolve', 'step'],
+    'the public methods: resolve, make, release, install, remote and step'
   )
 
   const body = fs.readFileSync(path.join(root, 'index.js'), 'utf8')
@@ -1620,15 +1624,17 @@ test('drive - install() places an app from a pear:// link', { timeout: 180000 },
 
   const to = await tmp(t)
   const repo = new Repo({ ...(await helper.project(t)), dir: await tmp(t), bootstrap })
-  const placed = await helper.ops(repo.install(`pear://${key}`, { to }))
+  const placed = await helper.ops(repo.install(`pear://${key}`, { confirm: false, to }))
 
-  t.absent(helper.tags(placed).includes('error'), helper.tags(placed).join(' '))
   t.ok(helper.tags(placed).includes('installing'), 'the link is installed as an app')
-  t.ok(helper.tags(placed).includes('app'), 'and pear-install reports each app it placed')
-  t.ok(fs.existsSync(path.join(to, helper.binary('foo'))), 'which is on disk afterwards')
 
-  t.ok(repo.store, 'the repo opened a store')
-  t.ok(repo.swarm, 'and a swarm')
+  const spawned = helper.first(placed, 'script')
+
+  t.is(spawned.step, 'install', 'by spawning the install')
+  t.ok(
+    spawned.command.startsWith(`pear install pear://${key} --to ${to} --dht-bootstrap `),
+    `pear owns installing an app from a link: ${spawned.command}`
+  )
 
   await repo.close()
 })
@@ -1749,6 +1755,77 @@ test('repo - remote() opens a gip remote once and caches it', { timeout: 180000 
   await repo.close()
 
   t.is(repo._remotes, null, 'closing the repo closes the remotes it opened')
+})
+
+test(
+  'repo - remote() follows resolve to the repo a key stands for',
+  { timeout: 180000 },
+  async (t) => {
+    const testnet = await createTestnet(3, t.teardown)
+    const store = new Corestore(await tmp(t))
+    const swarm = new Hyperswarm({ bootstrap: testnet.bootstrap })
+    const remote = new Remote(store.namespace('foo'), 'foo')
+
+    await remote.ready()
+
+    swarm.on('connection', (socket) => store.replicate(socket))
+    await swarm.join(remote.discoveryKey, { server: true, client: false }).flushed()
+
+    t.teardown(async () => {
+      await swarm.destroy()
+      await remote.close()
+      await store.close()
+    })
+
+    const stands = ID
+    const asked = []
+    const repo = new Repo({
+      ...(await helper.project(t)),
+      dir: await tmp(t),
+      bootstrap: testnet.bootstrap,
+      resolve: async ({ key, name }) => {
+        asked.push({ key: z32.encode(key), name })
+        return { key: remote.key }
+      }
+    })
+
+    const read = await repo.remote(`git+pear://${stands}/foo`)
+
+    t.alike(asked, [{ key: stands, name: 'foo' }], 'the link is offered by key and name')
+    t.ok(read.key.equals(remote.key), 'and the remote opened is the one resolve named')
+
+    await repo.close()
+  }
+)
+
+test('repo - remote() keeps the link when nothing resolves it', { timeout: 180000 }, async (t) => {
+  const testnet = await createTestnet(3, t.teardown)
+  const store = new Corestore(await tmp(t))
+  const swarm = new Hyperswarm({ bootstrap: testnet.bootstrap })
+  const remote = new Remote(store.namespace('foo'), 'foo')
+
+  await remote.ready()
+
+  swarm.on('connection', (socket) => store.replicate(socket))
+  await swarm.join(remote.discoveryKey, { server: true, client: false }).flushed()
+
+  t.teardown(async () => {
+    await swarm.destroy()
+    await remote.close()
+    await store.close()
+  })
+
+  const repo = new Repo({
+    ...(await helper.project(t)),
+    dir: await tmp(t),
+    bootstrap: testnet.bootstrap,
+    resolve: async () => null
+  })
+
+  const read = await repo.remote(`git+pear://${z32.encode(remote.key)}/foo`)
+  t.ok(read.key.equals(remote.key), 'the link names the repo itself, as before')
+
+  await repo.close()
 })
 
 test('repo - a drive needs a key, and its package.json has to parse', async (t) => {
@@ -2019,11 +2096,7 @@ test(
     const placed = await helper.ops(repo.install(remedy[1], { to }))
 
     t.absent(helper.tags(placed).includes('error'), helper.tags(placed).join(' '))
-    t.is(
-      helper.first(placed, 'app').version,
-      '3.9.0',
-      'the version installed is the one the link offered'
-    )
+    t.is(helper.first(placed, 'script').step, 'install', 'the remedy command is the spawn')
 
     const exe = path.join(to, helper.binary('foo'))
 

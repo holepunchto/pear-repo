@@ -71,7 +71,7 @@ await updater.close()
 #### `const repo = new Repo(opts)`
 
 - `opts.root` – (optional) Project directory. `package.json` is read from it. Defaults to cwd.
-- `opts.confirm` – (optional) Ask before spawning a declared command. Default on. The question is an `{ tag: 'approve' }` op whoever reads the stream answers — see [Approving a command](#approving-a-command). Off, spawns get `PEAR_MAKE_CONFIRM=0`.
+- `opts.confirm` – (optional) Ask before spawning a declared command. Default on. The question is an `{ tag: 'approve' }` op whoever reads the stream answers — see [Approving a command](#approving-a-command). Off, spawns get `PEAR_MAKE_CONFIRM=0`. A command that starts with `opts.invocation` is the caller re-entering itself, so it is never asked — consent to run it was already given by running it.
 - `opts.ask` – (optional) `({ what, command, cwd }) => Boolean` — answer the confirmation here instead of on the stream. Anything but `true` declines.
 - `opts.inherit` – (optional) Give a spawned command this process's stdio instead of the stream.
 - `opts.toolchain` – (optional) Tool name → entry. Nothing declared is nothing asserted.
@@ -86,6 +86,7 @@ await updater.close()
 - `opts.home` – (optional) The home directory an install places into, for the destinations this OS keeps apps and binaries in. Defaults to the user's.
 - **`store`** - (optional) pass a [Corestore](https://github.com/holepunchto/corestore) to use instead of its own. If passed `swarm` must also be passed. The `store` should be replicated over the `swarm`.
 - **`swarm`** - (optional) pass a [Hyperswarm](https://github.com/holepunchto/hyperswarm) to be used for swarming. If passed `store` must also be passed. The `store` should be replicated over the `swarm`.
+- `opts.resolve` – (optional) `({ key, name }) => { key, fork?, length? } | null` — asked before a `git+pear://` link is opened, so a link whose key stands for whoever publishes the repo rather than for the repo itself can be followed to the core it names. Returning nothing opens the link as given. `fork` and `length` pin the resolved core; without a `length` it stays live.
 
 Updates are not a repo option. An [Updater](#the-updater) is made with the repo it builds with.
 
@@ -103,6 +104,7 @@ Version compatibility check for tool dependencies declared in `opts.toolchain`. 
 - `{ tag: 'blocked', data }` — per missing `.npmrc` key or `git-remote-git+pear` helper, when the tree holds a pear link
 - `{ tag: 'approve', data }` — consent for the command about to be spawned, with `opts.confirm` on
 - `{ tag: 'script', data }` + `{ tag: 'output', data }` — `lifecycle.resolveMet` or `resolveUnmet` spawned, and its output
+- `{ tag: 'met', data: { tools } }` — every declared tool is installed and in range, and the dependency tree is in place. Last op before `final` on a resolve that passed
 - `{ tag: 'error', message }` — a tool missing or out of range, or a blocked tree; nothing further runs
 - `{ tag: 'final', data }` — done
 
@@ -159,7 +161,7 @@ first. The placing itself:
 - `{ tag: 'installing', data: { target, to } }` — what is being placed, and where
 - `{ tag: 'app', data: { app, name, version, upgrade, dest } }` — per binary or app container placed
 - `{ tag: 'path', data: { dir } }` — a directory added to `PATH`: the shell profile, or the Windows user `Path`
-- `{ tag: 'placed', data: { success, installed, exists } }` — how many landed, and the destinations already occupied
+- `{ tag: 'placed', data: { success, installed, exists } }` — how many landed, and the destinations already occupied. A folder placed from disk; a `pear://` link is spawned out to `pear install`, which reports as `script` and `output`
 - `{ tag: 'installed', data: { target, to } }` — done placing
 - `{ tag: 'error', message }` — an occupied destination, or nothing built for this host
 - `{ tag: 'final', data }` — done
@@ -277,6 +279,29 @@ lifecycle: {
 }
 ```
 
+### Stream `repo.step(command, what[, opts])`
+
+Run one command as a step of this repo's own flow, for a caller that needs a step pear-repo does not
+declare — a tool it must fetch before a build can start, say.
+
+- `command` – the line to run, as a step line is run: through the shell, with its output streamed
+- `what` – the step name, reported as `{ tag: 'script', data: { step: what } }`
+- `opts.root` – (optional) where to run it. Defaults to `opts.root` of the repo
+- `opts.env` – (optional) extra environment for it
+- `opts.host` – (optional) the host it is for, carried on the op
+- `opts.asked` – (optional) `true` when consent was already taken for this exact command, so it is
+  not asked again and the op carries `asked: true` for a caller that has already shown the line
+
+It is a step in every respect, so it asks for consent with `opts.confirm` on, reports as `script`
+and `output`, and marks `PEAR_REPO_STEP` for it — see [Approving a command](#approving-a-command)
+and [Re-entering a command step](#re-entering-a-command-step).
+
+```js
+for await (const { tag, data } of repo.step(`pear install ${link}`, 'gip')) {
+  if (tag === 'approve') data.answer(true)
+}
+```
+
 ### Re-entering a command step
 
 A step line can end up calling pear-repo again: `lifecycle.release = 'npm run release'`, where that
@@ -378,8 +403,8 @@ repo.install(from, { to: dir })  -> stream
 
 - A path or a `git+pear://` link is a repository: `install` is `make` with a destination, so the lifecycle, the consent and the stream are a build's.
 - A folder holding `by-arch` is a release, and is placed with nothing resolved or built. Same source, same call — whether it compiles depends on whether the release is there.
-- A `pear://` link is placed by [pear-install](https://github.com/holepunchto/pear-install), on the store and swarm this `Repo` owns — it creates neither and joins no topic, so the drive read here is what peers it. `PEAR_INSTALL_NO_PATH=1` leaves `PATH` alone.
-- A deployment folder is read from disk and placed here, since pear-install takes a link.
+- A `pear://` link is placed by spawning `pear install`, with `--to` when a destination is given and `--dht-bootstrap` when `opts.bootstrap` is set. pear owns installing an app from a link, so the command is shown and consented to like any other spawn, and its output arrives as `output` ops rather than as `app` and `path`.
+- A deployment folder is read from disk and placed here, since `pear install` takes a link.
 - `bin` entries go where this OS keeps binaries on `PATH`: `~/.local/bin`, or `%LOCALAPPDATA%\Programs\<app>`.
 - The app goes to `~/Applications`, the AppImage directory, or the MSIX store.
 - Nothing is overwritten: an occupied destination errors, naming what to remove.
