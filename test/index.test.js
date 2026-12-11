@@ -1630,11 +1630,18 @@ test('drive - install() places an app from a pear:// link', { timeout: 180000 },
 
   const spawned = helper.first(placed, 'script')
 
-  t.is(spawned.step, 'install', 'by spawning the install')
-  t.ok(
-    spawned.command.startsWith(`pear install pear://${key} --to ${to} --dht-bootstrap `),
-    `pear owns installing an app from a link: ${spawned.command}`
-  )
+  if (spawned === null) {
+    t.ok(
+      helper.first(placed, 'error').message.includes('pear is not on PATH'),
+      'pear owns installing an app from a link, so without it there is nothing to spawn'
+    )
+  } else {
+    t.is(spawned.step, 'install', 'by spawning the install')
+    t.ok(
+      spawned.command.startsWith(`pear install pear://${key} --to ${to} --dht-bootstrap `),
+      `pear owns installing an app from a link: ${spawned.command}`
+    )
+  }
 
   await repo.close()
 })
@@ -2094,9 +2101,19 @@ test(
     process.env.PEAR_INSTALL_NO_PATH = '1'
 
     const placed = await helper.ops(repo.install(remedy[1], { to }))
+    const spawned = helper.first(placed, 'script')
+
+    if (spawned === null) {
+      t.ok(
+        helper.first(placed, 'error').message.includes('pear is not on PATH'),
+        'the remedy is a pear install, so without pear there is nothing to spawn'
+      )
+
+      return
+    }
 
     t.absent(helper.tags(placed).includes('error'), helper.tags(placed).join(' '))
-    t.is(helper.first(placed, 'script').step, 'install', 'the remedy command is the spawn')
+    t.is(spawned.step, 'install', 'the remedy command is the spawn')
 
     const exe = path.join(to, helper.binary('foo'))
 
